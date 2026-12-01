@@ -233,6 +233,57 @@ def load_complaints():
     return {k: v for k, v in agg.items() if v["n"] >= MIN_COMPLAINTS}
 
 
+BW_MODELS = set()
+
+
+def pick_bw_models(cmpl):
+    """Models with enough history to compare years honestly."""
+    per = collections.defaultdict(list)
+    for (mk, md, yr), a in cmpl.items():
+        per[(mk, md)].append((yr, a))
+    for k, lst in per.items():
+        old = [x for x in lst if int(x[0]) <= TODAY.year - 2]
+        if len(old) >= 4 and sum(a["n"] for _, a in old) >= 60:
+            BW_MODELS.add(k)
+    return per
+
+
+def severity(a):
+    return a["crash"] * 5 + a["fire"] * 10 + a["inj"] * 5
+
+
+def build_best_worst(per, by_vehicle):
+    for (mk, md) in sorted(BW_MODELS):
+        lst = sorted(per[(mk, md)], key=lambda x: x[0])
+        judged = [(y, a) for y, a in lst if int(y) <= TODAY.year - 2]
+        age = lambda y: max(1, TODAY.year - int(y) + 1)
+        score = {y: (a["n"] + severity(a)) / age(y) for y, a in judged}
+        ranked = sorted(judged, key=lambda x: score[x[0]])
+        best, worst = ranked[:3], ranked[::-1][:3]
+        name = f"{nice(mk)} {nice(md)}"
+        top_issue = lambda a: next((c for c, _ in a["comps"].most_common() if c != "Unknown or other"), "Not specified")
+        rows = "".join(
+            f'<tr><td><a href="/cars/{slug(mk)}/{slug(md)}/{y}/problems/">{y}</a></td><td>{a["n"]:,}</td><td>{a["n"] / age(y):,.0f}</td><td>{a["crash"]:,}</td><td>{a["fire"]:,}</td><td>{a["inj"]:,}</td>'
+            f'<td>{len(by_vehicle.get((mk, md, y), ())) }</td><td>{e(top_issue(a))}</td></tr>' for y, a in lst)
+        card = lambda y, a, good: (f'<div class="card"><h3><a href="/cars/{slug(mk)}/{slug(md)}/{y}/problems/">{y} {e(name)}</a> '
+                                   f'<span class="tag {"green" if good else "red"}">{"Fewer problems" if good else "More problems"}</span></h3>'
+                                   f'<p>{a["n"]:,} complaints ({a["n"] / age(y):,.0f} per year on the road), {a["crash"]:,} crash{"es" if a["crash"] != 1 else ""}, {a["fire"]:,} fire{"s" if a["fire"] != 1 else ""} reported. Most common issue: {e(top_issue(a).lower())}.</p></div>')
+        recent = [y for y, _ in lst if int(y) > TODAY.year - 2]
+        qas = [(f"What is the best year for the {name}?", f"Based on NHTSA owner complaints, the {best[0][0]} {name} has the fewest reported problems among the years we compared ({best[0][1]['n']:,} complaints)."),
+               (f"What year {name} should I avoid?", f"The {worst[0][0]} {name} has the most reported problems ({worst[0][1]['n']:,} complaints, {worst[0][1]['crash']:,} crashes). Top issue: {top_issue(worst[0][1]).lower()}."),
+               ("How is this ranking made?", "We count owner complaints filed with NHTSA for each model year, give extra weight to crashes, fires and injuries, and divide by the number of years the car has been on the road so older and newer years compare fairly. The numbers are not adjusted for how many cars were sold.")]
+        body = f"""<h1>{e(name)} Best and Worst Years</h1><p class="lead">Which {e(name)} years have the most and fewest problems? Ranked from {sum(a['n'] for _, a in lst):,} official NHTSA owner complaints across {len(lst)} model years.</p>
+<h2>Years with the fewest problems</h2>{''.join(card(y, a, True) for y, a in best)}
+<h2>Years to be careful with</h2>{''.join(card(y, a, False) for y, a in worst)}<div class="ad"></div>
+<h2>All {e(name)} years compared</h2><div class="card" style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:15px"><tr style="text-align:left"><th>Year</th><th>Complaints</th><th>Per year on the road</th><th>Crashes</th><th>Fires</th><th>Injuries</th><th>Recalls</th><th>Top issue</th></tr>{rows}</table></div>
+<div class="note">How to read this: more complaints can also mean more cars were sold. {('Years ' + ', '.join(recent) + ' are too new to judge fairly, so they are not ranked.') if recent else ''} Always check a used car's VIN for open recalls at <a href="https://www.nhtsa.gov/recalls" rel="nofollow noopener" target="_blank">nhtsa.gov/recalls</a> and get an inspection before buying.</div>
+{faq_html(qas)}"""
+        page(f"/cars/{slug(mk)}/{slug(md)}/best-worst-years/", f"{name} Best and Worst Years (by Owner Complaints)"[:70],
+             f"The best and worst {name} years ranked by NHTSA owner complaints, crashes and fires. Years to buy and years to avoid.", body,
+             crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (nice(mk), f"/cars/{slug(mk)}/"), (nice(md), f"/cars/{slug(mk)}/{slug(md)}/"), ("Best & worst years", None)],
+             ld=faq_ld(qas))
+
+
 def build_problems(cmpl, by_vehicle, models):
     for (mk, md, yr), a in cmpl.items():
         nm = f"{yr} {nice(mk)} {nice(md)}"
@@ -255,21 +306,31 @@ def build_problems(cmpl, by_vehicle, models):
                (f"Does the {nm} have recalls?", f"Yes, {nrec} safety recall{'s' if nrec != 1 else ''}. See the recall list for free fixes." if nrec else f"No NHTSA safety recalls are listed for the {nm} at this time."),
                ("Where do these complaints come from?", "They are owner reports submitted to the U.S. National Highway Traffic Safety Administration (NHTSA). They are not verified by NHTSA and do not prove a defect, but many complaints about the same part can lead to an investigation or recall.")]
         oy = "".join(f'<a href="/cars/{slug(mk)}/{slug(md)}/{y}/problems/">{y} {e(nice(md))}</a>' for y in sorted(models[mk][md]) if y != yr and (mk, md, y) in cmpl)
+        prev = cmpl.get((mk, md, str(int(yr) - 1)))
+        yoy = ""
+        if prev:
+            diff = (n - prev["n"]) * 100 // max(1, prev["n"])
+            word = "more" if diff > 0 else "fewer"
+            yoy = (f'<p>Compared with the {int(yr)-1} model ({prev["n"]:,} complaints), the {e(nm)} has <b>{abs(diff)}% {word}</b> complaints.</p>' if diff
+                   else f'<p>The {e(nm)} has about the same number of complaints as the {int(yr)-1} model.</p>')
+        bw = f'<div class="note">Buying used? See the <a href="/cars/{slug(mk)}/{slug(md)}/best-worst-years/">best and worst {e(nice(mk))} {e(nice(md))} years</a>.</div>' if (mk, md) in BW_MODELS else ""
+
         body = f"""<h1>{e(nm)} Problems and Complaints</h1><p class="lead">{n:,} owner complaints filed with NHTSA for the {e(nm)}. The most reported problem is <b>{e(worst.lower())}</b>.</p>
 <div class="stats"><div class="stat"><span class="meta">Complaints</span><b>{n:,}</b></div><div class="stat"><span class="meta">Crashes reported</span><b>{a['crash']:,}</b></div><div class="stat"><span class="meta">Fires reported</span><b>{a['fire']:,}</b></div><div class="stat"><span class="meta">Injuries</span><b>{a['inj']:,}</b></div><div class="stat"><span class="meta">Recalls</span><b>{nrec}</b></div></div>
 {f'<div class="note">This vehicle has <b>{nrec} safety recall{"s" if nrec != 1 else ""}</b>. Repairs are free: <a href="/cars/{slug(mk)}/{slug(md)}/{yr}/">see the {e(nm)} recalls</a>.</div>' if has_recalls else ''}
-<h2>Most reported problems</h2>{bars}<div class="ad"></div>
+{yoy}{bw}<h2>Most reported problems</h2>{bars}<div class="ad"></div>
 <h2>Recent owner complaints</h2><p class="meta">Excerpts from complaints submitted to NHTSA. They are the owners' own words and are not verified.</p>{samples}
 {faq_html(qas)}{f'<h2>Other {e(nice(mk))} {e(nice(md))} years</h2><div class="grid">{oy}</div>' if oy else ''}"""
         page(f"/cars/{slug(mk)}/{slug(md)}/{yr}/problems/", f"{nm} Problems: {n:,} Complaints – Top Issues"[:70],
              f"The most common {nm} problems from {n:,} NHTSA owner complaints: {', '.join(c.lower() for c, _ in top[:3])}. Crashes, fires and recalls.", body,
              crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (nice(mk), f"/cars/{slug(mk)}/"), (nice(md), f"/cars/{slug(mk)}/{slug(md)}/"), (f"{yr} problems", None)],
-             ld=faq_ld(qas))
+             ld=faq_ld(qas), noindex=n < 10)
 
 
 def build_cars():
     camps, by_vehicle = load_cars()
     cmpl = load_complaints()
+    per_model = pick_bw_models(cmpl)
     models = collections.defaultdict(lambda: collections.defaultdict(set))  # make -> model -> years
     for (mk, md, yr) in list(by_vehicle) + list(cmpl):
         models[mk][md].add(yr)
@@ -322,7 +383,7 @@ def build_cars():
         page(f"/cars/{slug(mk)}/{slug(md)}/{yr}/", f"{nm} Recalls ({n}) – Problems & Free Fixes",
              f"All {n} safety recalls for the {nm}: what is wrong, the risk, and how it is fixed for free.", body,
              crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (nice(mk), f"/cars/{slug(mk)}/"), (nice(md), f"/cars/{slug(mk)}/{slug(md)}/"), (yr, None)],
-             ld=faq_ld(qas))
+             ld=faq_ld(qas), noindex=not (n >= 3 or ca))
 
     # model pages
     for mk, mds in models.items():
@@ -339,7 +400,8 @@ def build_cars():
                 rows.append(f'<div class="card" style="margin:0;padding:10px 12px"><b>{y}</b><br>{" · ".join(parts)}</div>')
             tot = len(set().union(*(by_vehicle.get((mk, md, y), set()) for y in yrs)))
             totc = sum(cmpl[(mk, md, y)]["n"] for y in yrs if (mk, md, y) in cmpl)
-            body = f"""<h1>{e(nice(mk))} {e(nice(md))} Recalls and Problems by Year</h1><p class="lead">{tot} NHTSA safety recalls and {totc:,} owner complaints across {len(yrs)} model years. Pick your year.</p><div class="grid">{''.join(rows)}</div>"""
+            bwl = f'<div class="note">Not sure which year to buy? See the <a href="/cars/{slug(mk)}/{slug(md)}/best-worst-years/">best and worst {e(nice(mk))} {e(nice(md))} years</a>.</div>' if (mk, md) in BW_MODELS else ""
+            body = f"""<h1>{e(nice(mk))} {e(nice(md))} Recalls and Problems by Year</h1><p class="lead">{tot} NHTSA safety recalls and {totc:,} owner complaints across {len(yrs)} model years. Pick your year.</p>{bwl}<div class="grid">{''.join(rows)}</div>"""
             page(f"/cars/{slug(mk)}/{slug(md)}/", f"{nice(mk)} {nice(md)} Recalls & Problems by Year",
                  f"Every {nice(mk)} {nice(md)} safety recall and owner complaint by model year, from official NHTSA data.", body,
                  crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (nice(mk), f"/cars/{slug(mk)}/"), (nice(md), None)])
@@ -353,6 +415,7 @@ def build_cars():
              crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (nice(mk), None)])
 
     build_problems(cmpl, by_vehicle, models)
+    build_best_worst(per_model, by_vehicle)
     grid = "".join(f'<a href="/cars/{slug(m)}/">{e(nice(m))}</a>' for m in sorted(models))
     latest = sorted(camps.values(), key=lambda c: c["date"] or datetime.date.min, reverse=True)
     body = f"""<h1>Car Recalls by Make, Model and Year</h1><p class="lead">Search {len(camps):,} official NHTSA vehicle recalls since 2010. Updated {NOW_TXT}.</p>
