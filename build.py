@@ -72,24 +72,38 @@ def fmt(d):
 
 
 # ---------------------------------------------------------------- page shell
-CSS = """:root{--ink:#16202c;--mut:#5b6878;--line:#e3e8ef;--bg:#f6f8fb;--card:#fff;--acc:#c62828;--acc2:#0d47a1;--ok:#2e7d32}
-*{box-sizing:border-box}body{margin:0;font:16.5px/1.65 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+CSS = """:root{--ink:#14202e;--mut:#5a6779;--line:#e2e8f0;--bg:#f4f6fa;--card:#fff;--acc:#d32f2f;--acc2:#1452cc;--ok:#2e7d32;--navy:#0f1b2d}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;font:16.5px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
 a{color:var(--acc2);text-decoration:none}a:hover{text-decoration:underline}
-header{background:#fff;border-bottom:1px solid var(--line)}.bar{max-width:1040px;margin:auto;padding:12px 16px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
-.logo{font-weight:800;font-size:20px;color:var(--ink)}.logo span{color:var(--acc)}nav a{color:var(--mut);font-weight:600;margin-right:14px}
-main{max-width:1040px;margin:auto;padding:18px 16px 40px}h1{font-size:28px;line-height:1.25;margin:8px 0 6px}h2{font-size:21px;margin:28px 0 10px}
-.lead{color:var(--mut);margin:0 0 16px}.crumb{font-size:14px;color:var(--mut)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0}
-.card h3{margin:0 0 6px;font-size:18px}.meta{font-size:14px;color:var(--mut)}
-.tag{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:#eef2f7;color:#34465c;margin:0 6px 6px 0}
+header{background:var(--navy);color:#fff;position:sticky;top:0;z-index:10;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.bar{max-width:1080px;margin:auto;padding:10px 16px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:20px;color:#fff;letter-spacing:-.2px}.logo:hover{text-decoration:none}.logo span{color:#ff6b6b}
+.logo svg{width:30px;height:30px;flex:none}
+nav{display:flex;gap:4px;flex-wrap:wrap}nav a{color:#c9d4e5;font-weight:600;font-size:15px;padding:6px 10px;border-radius:8px}nav a:hover{background:rgba(255,255,255,.08);color:#fff;text-decoration:none}
+main{max-width:1080px;margin:auto;padding:18px 16px 44px}
+h1{font-size:30px;line-height:1.22;margin:10px 0 8px;letter-spacing:-.3px}h2{font-size:21px;margin:30px 0 12px}
+.lead{color:var(--mut);margin:0 0 18px;font-size:17px}.crumb{font-size:13.5px;color:var(--mut)}.crumb a{color:var(--mut)}
+.hero{background:linear-gradient(135deg,#0f1b2d,#1d3557);color:#fff;border-radius:18px;padding:28px 24px;margin:6px 0 22px}
+.hero h1{color:#fff;font-size:32px;margin-top:0}.hero .lead{color:#c9d4e5}
+.finder{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;margin-top:6px}
+.finder select,.finder button{font:inherit;padding:12px 12px;border-radius:10px;border:1px solid #c9d4e5;background:#fff;color:var(--ink);min-width:0}
+.finder button{background:var(--acc);color:#fff;border:0;font-weight:800;cursor:pointer;padding:12px 22px}.finder button:disabled{opacity:.5;cursor:default}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:12px 0;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.card h3{margin:0 0 6px;font-size:18px;line-height:1.35}.meta{font-size:14px;color:var(--mut)}
+.tag{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 9px;border-radius:999px;background:#eef2f7;color:#34465c;margin:0 6px 6px 0}
 .tag.red{background:#fdecea;color:var(--acc)}.tag.green{background:#e8f5e9;color:var(--ok)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}.grid a{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-weight:600}
-.stats{display:flex;gap:10px;flex-wrap:wrap}.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-width:150px}.stat b{display:block;font-size:22px}
-.note{background:#fff8e1;border:1px solid #ffe082;border-radius:12px;padding:12px 16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}.grid a{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-weight:600;color:var(--ink)}
+.grid a:hover{border-color:var(--acc2);color:var(--acc2);text-decoration:none}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:4px 0 8px}.tiles a{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;color:var(--ink);font-weight:800;font-size:18px}
+.tiles a span{display:block;font-weight:500;font-size:14px;color:var(--mut);margin-top:4px}.tiles a:hover{border-color:var(--acc2);text-decoration:none}
+.stats{display:flex;gap:10px;flex-wrap:wrap}.stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 16px;min-width:140px}.stat b{display:block;font-size:24px}
+.note{background:#fff8e1;border:1px solid #ffe082;border-radius:14px;padding:12px 16px;margin:14px 0}
 dl{margin:0}dt{font-weight:700;margin-top:10px}dd{margin:2px 0 0}
-.ad{margin:18px 0;min-height:90px}
-footer{border-top:1px solid var(--line);background:#fff;color:var(--mut);font-size:14px}footer .bar{display:block}
-.pager a{margin-right:8px}"""
+table th,table td{padding:7px 8px;border-bottom:1px solid var(--line)}
+.ad{margin:20px 0;min-height:90px}
+footer{background:var(--navy);color:#9fb0c7;font-size:14px}footer .bar{display:block;padding:22px 16px}footer a{color:#dbe5f3}footer b{color:#fff}
+.pager a{display:inline-block;margin:4px 6px 0 0;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+@media(max-width:700px){h1,.hero h1{font-size:25px}.finder{grid-template-columns:1fr}.tiles{grid-template-columns:1fr}.hero{padding:20px 16px}}"""
 
 
 def page(path, title, desc, body, crumbs=None, ld=None, noindex=False):
@@ -106,7 +120,7 @@ def page(path, title, desc, body, crumbs=None, ld=None, noindex=False):
 <title>{e(title)}</title><meta name="description" content="{e(desc[:300])}"><link rel="canonical" href="{e(url)}">
 {'<meta name="robots" content="noindex">' if (noindex or NOINDEX_ALL) else ''}<meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc[:300])}"><meta property="og:url" content="{e(url)}"><meta property="og:type" content="website">
 <style>{CSS}</style>{head_ads}{ld_html}</head><body>
-<header><div class="bar"><a class="logo" href="/">Today's <span>Recalls</span></a><nav><a href="/cars/">Car recalls</a><a href="/food/">Food recalls</a><a href="/products/">Product recalls</a></nav></div></header>
+<header><div class="bar"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.3 5.1 13.6 12 15 6.9-1.4 12-7.7 12-15V7L16 2z" fill="#d32f2f"/><path d="M14.5 9h3v9h-3zm0 11h3v3h-3z" fill="#fff"/></svg>Today's <span>Recalls</span></a><nav><a href="/cars/">Car recalls</a><a href="/food/">Food recalls</a><a href="/products/">Product recalls</a></nav></div></header>
 <main>{crumb_html}{body}</main>
 <footer><div class="bar"><p><b>{SITE}</b> organizes official U.S. recall notices from NHTSA, the FDA and the CPSC so they are easier to search. We are an independent site, not affiliated with any government agency or manufacturer. Always confirm with the official source linked on each page.</p>
 <p><a href="/about/">About</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="/contact/">Contact</a></p></div></footer></body></html>"""
@@ -132,6 +146,23 @@ def faq_html(qas):
 
 
 # ---------------------------------------------------------------- cars (NHTSA)
+
+FINDER_DATA = {}
+
+
+def finder_html():
+    return ('<div class="finder" id="finder"><select id="fmk" aria-label="Make"><option value="">Make</option></select>'
+            '<select id="fmd" aria-label="Model" disabled><option value="">Model</option></select>'
+            '<select id="fyr" aria-label="Year" disabled><option value="">Year</option></select>'
+            '<button id="fgo" disabled>Check</button></div>'
+            '<script>(function(){var P="' + PREFIX + '",D,mk=document.getElementById("fmk"),md=document.getElementById("fmd"),yr=document.getElementById("fyr"),go=document.getElementById("fgo");'
+            'function opt(sel,label,items){sel.innerHTML="<option value=\'\'>"+label+"</option>";items.forEach(function(i){var o=document.createElement("option");o.value=i[0];o.textContent=i[1];sel.appendChild(o)});sel.disabled=!items.length}'
+            'fetch(P+"/assets/vehicles.json").then(function(r){return r.json()}).then(function(d){D=d;opt(mk,"Make",Object.keys(d).sort().map(function(k){return[k,d[k].n]}))});'
+            'mk.onchange=function(){var m=D[mk.value];opt(md,"Model",m?Object.keys(m.m).sort().map(function(k){return[k,m.m[k].n]}):[]);opt(yr,"Year",[]);go.disabled=true};'
+            'md.onchange=function(){var m=D[mk.value].m[md.value];opt(yr,"Year",m?Object.keys(m.y).sort().reverse().map(function(k){return[k,k]}):[]);go.disabled=true};'
+            'yr.onchange=function(){go.disabled=!yr.value};'
+            'go.onclick=function(){var b=P+"/cars/"+mk.value+"/"+md.value+"/",f=D[mk.value].m[md.value].y[yr.value];location.href=b+(yr.value?yr.value+"/"+(f==2?"problems/":""):"")};})();</script>')
+
 def load_cars():
     csv.field_size_limit(10 ** 8)
     z = zipfile.ZipFile(DATA / "FLAT_RCL_POST_2010.zip")
@@ -416,9 +447,21 @@ def build_cars():
 
     build_problems(cmpl, by_vehicle, models)
     build_best_worst(per_model, by_vehicle)
+    for mk, mds in models.items():
+        ent = FINDER_DATA.setdefault(slug(mk), {"n": nice(mk), "m": {}})
+        for md, yrs in mds.items():
+            ys = {}
+            for y in yrs:
+                has_r, has_c = (mk, md, y) in by_vehicle, (mk, md, y) in cmpl
+                if has_r or has_c:
+                    ys[y] = 1 if has_r else 2
+            if ys:
+                ent["m"][slug(md)] = {"n": nice(md), "y": ys}
+    (OUT / "assets").mkdir(parents=True, exist_ok=True)
+    (OUT / "assets" / "vehicles.json").write_text(json.dumps(FINDER_DATA, separators=(",", ":")), encoding="utf-8")
     grid = "".join(f'<a href="/cars/{slug(m)}/">{e(nice(m))}</a>' for m in sorted(models))
     latest = sorted(camps.values(), key=lambda c: c["date"] or datetime.date.min, reverse=True)
-    body = f"""<h1>Car Recalls by Make, Model and Year</h1><p class="lead">Search {len(camps):,} official NHTSA vehicle recalls since 2010. Updated {NOW_TXT}.</p>
+    body = f"""<div class="hero"><h1>Car Recalls and Problems by Make, Model and Year</h1><p class="lead">Search {len(camps):,} official NHTSA recalls and owner complaints since 2010. Updated {NOW_TXT}.</p>{finder_html()}</div>
 <h2>Choose your make</h2><div class="grid">{grid}</div><div class="ad"></div><h2>Newest car recalls</h2>{''.join(recall_card(c) for c in latest[:15])}"""
     page("/cars/", "Car Recalls by Make, Model & Year | Today's Recalls", "Look up every car recall by make, model and year. Official NHTSA data in plain English, updated daily.", body,
          crumbs=[("Home", "/"), ("Car recalls", None)])
@@ -506,8 +549,9 @@ def build_static(cars, food, prods):
     car_html = "".join(f'<div class="card"><h3><a href="/recall/{slug(c["camp"])}/">Recall {e(c["camp"])} · {e(c["mfr"])}</a></h3><div class="meta">{fmt(c["date"])}</div><p>{e(c["defect"][:200])}…</p></div>' for c in car_latest[:6])
     food_html = "".join(f'<div class="card"><h3><a href="/food/{slug(r["recall_number"])}/">{e(r.get("recalling_firm",""))}</a></h3><div class="meta">{fmt(d8(r.get("report_date")))}</div><p>{e(sentence(r.get("reason_for_recall",""))[:180])}</p></div>' for r in food_latest[:6])
     prod_html = "".join(f'<div class="card"><h3><a href="/products/{slug(r.get("RecallNumber") or str(r.get("RecallID")))}/">{e(r.get("Title",""))}</a></h3><div class="meta">{e((r.get("RecallDate") or "")[:10])}</div></div>' for r in prod_latest[:6])
-    body = f"""<h1>Today's Recalls: Cars, Food and Products</h1><p class="lead">Every official U.S. recall in one place, in plain English. {ncar:,} vehicle recalls, {nfood:,} food recalls and {nprod:,} product recalls. Updated {NOW_TXT}.</p>
-<div class="grid"><a href="/cars/">🚗 Car recalls by make & model</a><a href="/food/">🥫 Food recalls</a><a href="/products/">🧸 Product recalls</a></div>
+    body = f"""<div class="hero"><h1>Is your car, food or product recalled?</h1><p class="lead">Every official U.S. recall in one place, in plain English. Pick your car to see its recalls and known problems.</p>{finder_html()}</div>
+<div class="tiles"><a href="/cars/">🚗 Car recalls<span>{ncar:,} recalls + owner complaints</span></a><a href="/food/">🥫 Food recalls<span>{nfood:,} FDA recalls</span></a><a href="/products/">🧸 Product recalls<span>{nprod:,} CPSC recalls</span></a></div>
+<p class="meta">Updated {NOW_TXT} from NHTSA, FDA and CPSC data.</p>
 <div class="ad"></div><h2>Newest food recalls</h2>{food_html}<h2>Newest product recalls</h2>{prod_html}<h2>Newest car recalls</h2>{car_html}"""
     page("/", "Today's Recalls – Car, Food & Product Recalls Updated Daily", "Search official U.S. recalls for cars, food and consumer products, explained in plain English and updated every day.", body,
          ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": SITE, "url": BASE + "/"}])
