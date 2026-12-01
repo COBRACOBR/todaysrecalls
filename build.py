@@ -17,6 +17,9 @@ PREFIX = "/" + BASE.split("//", 1)[-1].split("/", 1)[1].strip("/") if BASE.count
 # --noindex: temporary URL, keep search engines out until the real domain is connected
 NOINDEX_ALL = "--noindex" in args
 SITE = "Today's Recalls"
+_g = {}
+exec(pathlib.Path(__file__).resolve().with_name("guides.py").read_text(encoding="utf-8"), _g)
+GUIDES = _g["GUIDES"]
 TODAY = datetime.date.today()
 NOW_TXT = TODAY.strftime("%B %-d, %Y") if os.name != "nt" else TODAY.strftime("%B %#d, %Y")
 
@@ -120,10 +123,10 @@ def page(path, title, desc, body, crumbs=None, ld=None, noindex=False):
 <title>{e(title)}</title><meta name="description" content="{e(desc[:300])}"><link rel="canonical" href="{e(url)}">
 {'<meta name="robots" content="noindex">' if (noindex or NOINDEX_ALL) else ''}<meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc[:300])}"><meta property="og:url" content="{e(url)}"><meta property="og:type" content="website">
 <style>{CSS}</style>{head_ads}{ld_html}</head><body>
-<header><div class="bar"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.3 5.1 13.6 12 15 6.9-1.4 12-7.7 12-15V7L16 2z" fill="#d32f2f"/><path d="M14.5 9h3v9h-3zm0 11h3v3h-3z" fill="#fff"/></svg>Today's <span>Recalls</span></a><nav><a href="/cars/">Car recalls</a><a href="/food/">Food recalls</a><a href="/products/">Product recalls</a></nav></div></header>
+<header><div class="bar"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.3 5.1 13.6 12 15 6.9-1.4 12-7.7 12-15V7L16 2z" fill="#d32f2f"/><path d="M14.5 9h3v9h-3zm0 11h3v3h-3z" fill="#fff"/></svg>Today's <span>Recalls</span></a><nav><a href="/cars/">Car recalls</a><a href="/food/">Food recalls</a><a href="/products/">Product recalls</a><a href="/guides/">Guides</a></nav></div></header>
 <main>{crumb_html}{body}</main>
 <footer><div class="bar"><p><b>{SITE}</b> organizes official U.S. recall notices from NHTSA, the FDA and the CPSC so they are easier to search. We are an independent site, not affiliated with any government agency or manufacturer. Always confirm with the official source linked on each page.</p>
-<p><a href="/about/">About</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="/contact/">Contact</a></p></div></footer></body></html>"""
+<p><a href="/guides/">Guides</a> · <a href="/guides/how-we-make-this-site/">Our data</a> · <a href="/about/">About</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="/contact/">Contact</a></p></div></footer></body></html>"""
     f = OUT / path.lstrip("/") / "index.html" if path.endswith("/") else OUT / path.lstrip("/")
     f.parent.mkdir(parents=True, exist_ok=True)
     if PREFIX:
@@ -409,7 +412,7 @@ def build_cars():
 {'<div class="note"><b>Important:</b> at least one recall for this vehicle carries a <b>do not drive</b> warning. Check your VIN now.</div>' if dnd else ''}
 {cbox}<h2>Most affected parts</h2><div>{''.join(f'<span class="tag">{e(k)} ({v})</span>' for k, v in comps.most_common(8))}</div>
 <div class="ad"></div><h2>All recalls for the {e(nm)}</h2>{''.join(recall_card(c) for c in lst)}
-<div class="note">Check your own car: enter your VIN at the official <a href="https://www.nhtsa.gov/recalls" rel="nofollow noopener" target="_blank">NHTSA recall lookup</a>. Repairs are free.</div>
+<div class="note">Check your own car: enter your VIN at the official <a href="https://www.nhtsa.gov/recalls" rel="nofollow noopener" target="_blank">NHTSA recall lookup</a>. Repairs are free. <a href="/guides/check-car-recall-by-vin/">Step-by-step guide</a>.</div>
 {faq_html(qas)}{f'<h2>Other {e(nice(mk))} {e(nice(md))} model years</h2><div class="grid">{oy}</div>' if oy else ''}"""
         page(f"/cars/{slug(mk)}/{slug(md)}/{yr}/", f"{nm} Recalls ({n}) – Problems & Free Fixes",
              f"All {n} safety recalls for the {nm}: what is wrong, the risk, and how it is fixed for free.", body,
@@ -494,7 +497,7 @@ def build_food():
 <dt>Where it was sold</dt><dd>{e(r.get('distribution_pattern',''))}</dd><dt>Lot codes / dates</dt><dd>{e(r.get('code_info',''))}</dd>
 <dt>Quantity</dt><dd>{e(r.get('product_quantity',''))}</dd><dt>Company</dt><dd>{e(firm)}, {e(r.get('city',''))}, {e(r.get('state',''))}</dd>
 <dt>Recall started</dt><dd>{fmt(d8(r.get('recall_initiation_date')))}</dd></dl></div><div class="ad"></div>
-<div class="note"><b>What to do:</b> check the product name and lot codes above. If they match, do not eat it. Throw it away or return it to the store for a refund. Source: <a href="https://www.accessdata.fda.gov/scripts/ires/index.cfm" rel="nofollow noopener" target="_blank">FDA Enforcement Report</a>.</div>"""
+<div class="note"><b>What to do:</b> check the product name and lot codes above. If they match, do not eat it. Throw it away or return it to the store for a refund (<a href="/guides/what-to-do-food-recall/">full guide</a>). Source: <a href="https://www.accessdata.fda.gov/scripts/ires/index.cfm" rel="nofollow noopener" target="_blank">FDA Enforcement Report</a>.</div>"""
         page(f"/food/{slug(rn)}/", f"{firm} {short} Recall ({cl})"[:70], f"{firm} recalled {short}: {sentence(r.get('reason_for_recall',''))[:200]}", body,
              crumbs=[("Home", "/"), ("Food recalls", "/food/"), (rn, None)])
     per = 60
@@ -527,7 +530,7 @@ def build_products():
 <div class="card"><dl><dt>What was recalled</dt><dd>{e(r.get('Description',''))}</dd><dt>Hazard</dt><dd>{e(hz)}</dd><dt>What to do</dt><dd>{e(rem)}</dd>
 {f'<dt>Units</dt><dd>{e(units)}</dd>' if units else ''}{f'<dt>Where it was sold</dt><dd>{e(sold)}</dd>' if sold else ''}{f'<dt>Injuries reported</dt><dd>{e(inj)}</dd>' if inj else ''}
 <dt>Company contact</dt><dd>{e(r.get('ConsumerContact',''))}</dd></dl></div><div class="ad"></div>
-<div class="note">Official notice: <a href="{e(r.get('URL',''))}" rel="nofollow noopener" target="_blank">CPSC recall page</a>.</div>"""
+<div class="note">Official notice: <a href="{e(r.get('URL',''))}" rel="nofollow noopener" target="_blank">CPSC recall page</a>. <a href="/guides/what-to-do-product-recall/">What to do with a recalled product</a>.</div>"""
         page(f"/products/{slug(num)}/", (r.get("Title", "") or "Product recall")[:70], (r.get("Description", "") or "")[:250], body,
              crumbs=[("Home", "/"), ("Product recalls", "/products/"), (num, None)])
     per = 60
@@ -543,6 +546,25 @@ def build_products():
     return recs[:8], len(recs)
 
 
+
+# ---------------------------------------------------------------- guides
+def build_guides():
+    for g in GUIDES:
+        others = "".join(f'<a href="/guides/{o["slug"]}/">{e(o["title"])}</a>' for o in GUIDES if o["slug"] != g["slug"] and o["section"] in (g["section"], "general"))[:4000]
+        body = (f'<h1>{e(g["title"])}</h1><p class="lead">{e(g["desc"])}</p><article class="card" style="padding:20px 24px">{g["body"]}</article>'
+                f'<div class="ad"></div>{faq_html(g["faq"])}<h2>More guides</h2><div class="grid">{others}</div>')
+        page(f'/guides/{g["slug"]}/', f'{g["title"]}'[:70], g["desc"], body,
+             crumbs=[("Home", "/"), ("Guides", "/guides/"), (g["title"][:40], None)],
+             ld=faq_ld(g["faq"]) + [{"@context": "https://schema.org", "@type": "Article", "headline": g["title"][:110], "description": g["desc"],
+                                      "publisher": {"@type": "Organization", "name": SITE}}])
+    secs = [("cars", "Cars"), ("food", "Food"), ("products", "Products"), ("general", "General")]
+    body = "<h1>Recall Guides</h1><p class=\"lead\">Plain-English guides on checking recalls, getting free repairs and refunds, and staying safe.</p>" + "".join(
+        f'<h2>{t}</h2>' + "".join(f'<div class="card"><h3><a href="/guides/{g["slug"]}/">{e(g["title"])}</a></h3><p>{e(g["desc"])}</p></div>' for g in GUIDES if g["section"] == k)
+        for k, t in secs)
+    page("/guides/", "Recall Guides – Free Repairs, Refunds & Safety Tips", "Plain-English guides on car, food and product recalls: how to check, how to get free repairs and refunds.", body,
+         crumbs=[("Home", "/"), ("Guides", None)])
+
+
 # ---------------------------------------------------------------- static pages
 def build_static(cars, food, prods):
     (car_latest, ncar), (food_latest, nfood), (prod_latest, nprod) = cars, food, prods
@@ -552,6 +574,7 @@ def build_static(cars, food, prods):
     body = f"""<div class="hero"><h1>Is your car, food or product recalled?</h1><p class="lead">Every official U.S. recall in one place, in plain English. Pick your car to see its recalls and known problems.</p>{finder_html()}</div>
 <div class="tiles"><a href="/cars/">🚗 Car recalls<span>{ncar:,} recalls + owner complaints</span></a><a href="/food/">🥫 Food recalls<span>{nfood:,} FDA recalls</span></a><a href="/products/">🧸 Product recalls<span>{nprod:,} CPSC recalls</span></a></div>
 <p class="meta">Updated {NOW_TXT} from NHTSA, FDA and CPSC data.</p>
+<h2>Helpful guides</h2><div class="grid">{''.join(f'<a href="/guides/{g["slug"]}/">{e(g["title"])}</a>' for g in GUIDES[:6])}</div>
 <div class="ad"></div><h2>Newest food recalls</h2>{food_html}<h2>Newest product recalls</h2>{prod_html}<h2>Newest car recalls</h2>{car_html}"""
     page("/", "Today's Recalls – Car, Food & Product Recalls Updated Daily", "Search official U.S. recalls for cars, food and consumer products, explained in plain English and updated every day.", body,
          ld=[{"@context": "https://schema.org", "@type": "WebSite", "name": SITE, "url": BASE + "/"}])
@@ -594,6 +617,7 @@ if __name__ == "__main__":
     cars = build_cars()
     food = build_food()
     prods = build_products()
+    build_guides()
     build_static(cars, food, prods)
     write_sitemaps()
     print("pages", len(SITEMAP))
