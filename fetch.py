@@ -33,6 +33,23 @@ def fetch_nhtsa():
     print("nhtsa bytes", len(b))
 
 
+CMPL_FILES = ["COMPLAINTS_RECEIVED_2010-2014.zip", "COMPLAINTS_RECEIVED_2015-2019.zip",
+              "COMPLAINTS_RECEIVED_2020-2024.zip", "COMPLAINTS_RECEIVED_2025-2026.zip"]
+
+
+def fetch_cmpl():
+    """NHTSA owner complaints, by year received (big files, streamed to disk)."""
+    for name in CMPL_FILES:
+        req = urllib.request.Request("https://static.nhtsa.gov/odi/ffdd/cmpl/" + name, headers=UA)
+        with urllib.request.urlopen(req, timeout=600) as r, open(DATA / name, "wb") as f:
+            while True:
+                b = r.read(1 << 20)
+                if not b:
+                    break
+                f.write(b)
+        print("cmpl", name, (DATA / name).stat().st_size)
+
+
 def fetch_fda():
     since = (datetime.date.today() - datetime.timedelta(days=730)).strftime("%Y%m%d")
     today = datetime.date.today().strftime("%Y%m%d")
@@ -66,6 +83,6 @@ def fetch_cpsc():
 
 
 if __name__ == "__main__":
-    which = sys.argv[1:] or ["nhtsa", "fda", "cpsc"]
+    which = sys.argv[1:] or ["nhtsa", "cmpl", "fda", "cpsc"]
     for w in which:
         globals()["fetch_" + w]()

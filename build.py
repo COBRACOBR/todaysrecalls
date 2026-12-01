@@ -135,7 +135,7 @@ def faq_html(qas):
 def load_cars():
     csv.field_size_limit(10 ** 8)
     z = zipfile.ZipFile(DATA / "FLAT_RCL_POST_2010.zip")
-    f = io.TextIOWrapper(z.open(z.namelist()[0]), encoding="latin-1", newline="")
+    f = io.TextIOWrapper(z.open(z.namelist()[0]), encoding="utf-8", errors="replace", newline="")
     camps = {}
     by_vehicle = collections.defaultdict(set)  # (make, model, year) -> campnos
     for r in csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE):
@@ -174,10 +174,104 @@ def recall_card(c, link=True):
 <p><b>Risk:</b> {e(c['conseq'][:400])}{'…' if len(c['conseq'])>400 else ''}</p><p><b>Fix:</b> {e(c['remedy'][:400])}{'…' if len(c['remedy'])>400 else ''}</p></div>"""
 
 
+CMPL_FILES = ["COMPLAINTS_RECEIVED_2010-2014.zip", "COMPLAINTS_RECEIVED_2015-2019.zip",
+              "COMPLAINTS_RECEIVED_2020-2024.zip", "COMPLAINTS_RECEIVED_2025-2026.zip"]
+MIN_COMPLAINTS = 5
+
+
+def load_complaints():
+    """Aggregate NHTSA owner complaints per (make, model, year). Never stores names, VINs or dealer data."""
+    csv.field_size_limit(10 ** 8)
+    agg = {}
+    for name in CMPL_FILES:
+        fp = DATA / name
+        if not fp.exists():
+            continue
+        z = zipfile.ZipFile(fp)
+        for member in z.namelist():
+            f = io.TextIOWrapper(z.open(member), encoding="utf-8", errors="replace", newline="")
+            for r in csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE):
+                if len(r) < 20:
+                    continue
+                mk, md, yr = r[3].strip(), r[4].strip(), r[5].strip()
+                if mk not in CAR_MAKES or not (yr.isdigit() and 2010 <= int(yr) <= TODAY.year + 1):
+                    continue
+                a = agg.get((mk, md, yr))
+                if a is None:
+                    a = agg[(mk, md, yr)] = {"n": 0, "crash": 0, "fire": 0, "inj": 0, "dead": 0, "ids": {},
+                                             "comps": collections.Counter(), "miles": collections.defaultdict(list), "samples": []}
+                odi = r[1].strip()
+                comp = comp_nice(r[11].strip()) if r[11].strip() else "Unknown or other"
+                seen_comps = a["ids"].get(odi)
+                if seen_comps is not None:
+                    if comp not in seen_comps:
+                        seen_comps.add(comp)
+                        a["comps"][comp] += 1
+                    continue
+                a["ids"][odi] = {comp}
+                a["n"] += 1
+                a["crash"] += r[6] == "Y"
+                a["fire"] += r[8] == "Y"
+                a["inj"] += int(r[9]) if r[9].strip().isdigit() else 0
+                a["dead"] += int(r[10]) if r[10].strip().isdigit() else 0
+                comps = [comp]
+                a["comps"][comp] += 1
+                mi = r[17].strip()
+                if mi.isdigit() and 0 < int(mi) < 500000 and len(a["miles"][comps[0]]) < 400:
+                    a["miles"][comps[0]].append(int(mi))
+                txt = r[19].strip()
+                if len(txt) > 80:
+                    smp = a["samples"]
+                    smp.append((r[16], comps[0], txt[:900], mi))
+                    if len(smp) > 12:
+                        smp.sort(reverse=True)
+                        del smp[6:]
+    for a in agg.values():
+        a.pop("ids", None)
+        a["samples"].sort(reverse=True)
+        a["samples"] = a["samples"][:6]
+    return {k: v for k, v in agg.items() if v["n"] >= MIN_COMPLAINTS}
+
+
+def build_problems(cmpl, by_vehicle, models):
+    for (mk, md, yr), a in cmpl.items():
+        nm = f"{yr} {nice(mk)} {nice(md)}"
+        n = a["n"]
+        top = a["comps"].most_common(10)
+        mx = top[0][1] if top else 1
+        bars = "".join(
+            f'<div class="card" style="padding:10px 14px"><b>{e(c)}</b> <span class="meta">{v:,} complaint{"s" if v != 1 else ""}'
+            + (f' · typical mileage {sorted(a["miles"][c])[len(a["miles"][c]) // 2]:,}' if a["miles"].get(c) else "")
+            + f'</span><div style="height:8px;background:#eef2f7;border-radius:6px;margin-top:6px"><div style="height:8px;width:{max(3, int(100 * v / mx))}%;background:#c62828;border-radius:6px"></div></div></div>'
+            for c, v in top)
+        samples = "".join(
+            f'<div class="card"><div class="meta">{e(comp)} · reported {fmt(d8(ld))}{f" · {int(mi):,} miles" if mi.isdigit() else ""}</div><p>{e(sentence(t))}{"…" if len(t) >= 900 else ""}</p></div>'
+            for ld, comp, t, mi in a["samples"])
+        has_recalls = (mk, md, yr) in by_vehicle
+        nrec = len(by_vehicle.get((mk, md, yr), ()))
+        worst = next((c for c, _ in top if c != "Unknown or other"), "not specified")
+        qas = [(f"What are the most common problems with the {nm}?", f"Based on {n:,} complaints filed with NHTSA, the most reported problem areas are: " + ", ".join(c for c, _ in top[:3]) + "."),
+               (f"Is the {nm} a reliable car?", f"Owners filed {n:,} complaints with NHTSA for the {nm}, including {a['crash']:,} that mention a crash and {a['fire']:,} that mention a fire. Compare with other model years below before buying."),
+               (f"Does the {nm} have recalls?", f"Yes, {nrec} safety recall{'s' if nrec != 1 else ''}. See the recall list for free fixes." if nrec else f"No NHTSA safety recalls are listed for the {nm} at this time."),
+               ("Where do these complaints come from?", "They are owner reports submitted to the U.S. National Highway Traffic Safety Administration (NHTSA). They are not verified by NHTSA and do not prove a defect, but many complaints about the same part can lead to an investigation or recall.")]
+        oy = "".join(f'<a href="/cars/{slug(mk)}/{slug(md)}/{y}/problems/">{y} {e(nice(md))}</a>' for y in sorted(models[mk][md]) if y != yr and (mk, md, y) in cmpl)
+        body = f"""<h1>{e(nm)} Problems and Complaints</h1><p class="lead">{n:,} owner complaints filed with NHTSA for the {e(nm)}. The most reported problem is <b>{e(worst.lower())}</b>.</p>
+<div class="stats"><div class="stat"><span class="meta">Complaints</span><b>{n:,}</b></div><div class="stat"><span class="meta">Crashes reported</span><b>{a['crash']:,}</b></div><div class="stat"><span class="meta">Fires reported</span><b>{a['fire']:,}</b></div><div class="stat"><span class="meta">Injuries</span><b>{a['inj']:,}</b></div><div class="stat"><span class="meta">Recalls</span><b>{nrec}</b></div></div>
+{f'<div class="note">This vehicle has <b>{nrec} safety recall{"s" if nrec != 1 else ""}</b>. Repairs are free: <a href="/cars/{slug(mk)}/{slug(md)}/{yr}/">see the {e(nm)} recalls</a>.</div>' if has_recalls else ''}
+<h2>Most reported problems</h2>{bars}<div class="ad"></div>
+<h2>Recent owner complaints</h2><p class="meta">Excerpts from complaints submitted to NHTSA. They are the owners' own words and are not verified.</p>{samples}
+{faq_html(qas)}{f'<h2>Other {e(nice(mk))} {e(nice(md))} years</h2><div class="grid">{oy}</div>' if oy else ''}"""
+        page(f"/cars/{slug(mk)}/{slug(md)}/{yr}/problems/", f"{nm} Problems: {n:,} Complaints – Top Issues"[:70],
+             f"The most common {nm} problems from {n:,} NHTSA owner complaints: {', '.join(c.lower() for c, _ in top[:3])}. Crashes, fires and recalls.", body,
+             crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (nice(mk), f"/cars/{slug(mk)}/"), (nice(md), f"/cars/{slug(mk)}/{slug(md)}/"), (f"{yr} problems", None)],
+             ld=faq_ld(qas))
+
+
 def build_cars():
     camps, by_vehicle = load_cars()
+    cmpl = load_complaints()
     models = collections.defaultdict(lambda: collections.defaultdict(set))  # make -> model -> years
-    for (mk, md, yr) in by_vehicle:
+    for (mk, md, yr) in list(by_vehicle) + list(cmpl):
         models[mk][md].add(yr)
 
     # recall detail pages
@@ -214,12 +308,14 @@ def build_cars():
                (f"What is the most common recall problem on the {nm}?", f"The component mentioned most often is: {comps.most_common(1)[0][0] if comps else 'not specified'}."),
                ("Do I have to pay for a recall repair?", "No. Safety recall repairs are done free of charge by authorized dealers, even if the warranty has ended."),
                (f"How do I check if my {nm} has an open recall?", "Enter your vehicle's 17-character VIN in the official NHTSA recall lookup at nhtsa.gov/recalls, or ask any authorized dealer.")]
-        other_years = sorted(models[mk][md] - {yr})
+        other_years = sorted(y for y in models[mk][md] - {yr} if (mk, md, y) in by_vehicle)
         oy = "".join(f'<a href="/cars/{slug(mk)}/{slug(md)}/{y}/">{y} {e(nice(md))}</a>' for y in other_years)
+        ca = cmpl.get((mk, md, yr))
+        cbox = (f'<div class="note">Owners also filed <b>{ca["n"]:,} complaints</b> about the {e(nm)}. Top issue: {e(ca["comps"].most_common(1)[0][0].lower())}. <a href="/cars/{slug(mk)}/{slug(md)}/{yr}/problems/">See all {e(nm)} problems</a>.</div>' if ca else "")
         body = f"""<h1>{e(nm)} Recalls</h1><p class="lead">{n} official safety recall{'s' if n != 1 else ''} for the {e(nm)}, from official NHTSA data.</p>
 <div class="stats"><div class="stat"><span class="meta">Total recalls</span><b>{n}</b></div><div class="stat"><span class="meta">Latest recall</span><b>{fmt(latest['date'])}</b></div><div class="stat"><span class="meta">"Do not drive" warnings</span><b>{dnd}</b></div></div>
 {'<div class="note"><b>Important:</b> at least one recall for this vehicle carries a <b>do not drive</b> warning. Check your VIN now.</div>' if dnd else ''}
-<h2>Most affected parts</h2><div>{''.join(f'<span class="tag">{e(k)} ({v})</span>' for k, v in comps.most_common(8))}</div>
+{cbox}<h2>Most affected parts</h2><div>{''.join(f'<span class="tag">{e(k)} ({v})</span>' for k, v in comps.most_common(8))}</div>
 <div class="ad"></div><h2>All recalls for the {e(nm)}</h2>{''.join(recall_card(c) for c in lst)}
 <div class="note">Check your own car: enter your VIN at the official <a href="https://www.nhtsa.gov/recalls" rel="nofollow noopener" target="_blank">NHTSA recall lookup</a>. Repairs are free.</div>
 {faq_html(qas)}{f'<h2>Other {e(nice(mk))} {e(nice(md))} model years</h2><div class="grid">{oy}</div>' if oy else ''}"""
@@ -233,12 +329,19 @@ def build_cars():
         for md, yrs in mds.items():
             rows = []
             for y in sorted(yrs, reverse=True):
-                cnt = len(by_vehicle[(mk, md, y)])
-                rows.append(f'<a href="/cars/{slug(mk)}/{slug(md)}/{y}/">{y} – {cnt} recall{"s" if cnt != 1 else ""}</a>')
-            tot = len(set().union(*(by_vehicle[(mk, md, y)] for y in yrs)))
-            body = f"""<h1>{e(nice(mk))} {e(nice(md))} Recalls by Year</h1><p class="lead">{tot} NHTSA safety recalls across {len(yrs)} model years. Pick your year to see every problem and its free fix.</p><div class="grid">{''.join(rows)}</div>"""
-            page(f"/cars/{slug(mk)}/{slug(md)}/", f"{nice(mk)} {nice(md)} Recalls by Year ({tot})",
-                 f"Every {nice(mk)} {nice(md)} safety recall by model year, from official NHTSA data.", body,
+                cnt = len(by_vehicle.get((mk, md, y), ()))
+                cc = cmpl[(mk, md, y)]["n"] if (mk, md, y) in cmpl else 0
+                parts = []
+                if cnt:
+                    parts.append(f'<a href="/cars/{slug(mk)}/{slug(md)}/{y}/">{cnt} recall{"s" if cnt != 1 else ""}</a>')
+                if cc:
+                    parts.append(f'<a href="/cars/{slug(mk)}/{slug(md)}/{y}/problems/">{cc:,} complaint{"s" if cc != 1 else ""}</a>')
+                rows.append(f'<div class="card" style="margin:0;padding:10px 12px"><b>{y}</b><br>{" · ".join(parts)}</div>')
+            tot = len(set().union(*(by_vehicle.get((mk, md, y), set()) for y in yrs)))
+            totc = sum(cmpl[(mk, md, y)]["n"] for y in yrs if (mk, md, y) in cmpl)
+            body = f"""<h1>{e(nice(mk))} {e(nice(md))} Recalls and Problems by Year</h1><p class="lead">{tot} NHTSA safety recalls and {totc:,} owner complaints across {len(yrs)} model years. Pick your year.</p><div class="grid">{''.join(rows)}</div>"""
+            page(f"/cars/{slug(mk)}/{slug(md)}/", f"{nice(mk)} {nice(md)} Recalls & Problems by Year",
+                 f"Every {nice(mk)} {nice(md)} safety recall and owner complaint by model year, from official NHTSA data.", body,
                  crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (nice(mk), f"/cars/{slug(mk)}/"), (nice(md), None)])
         # make page
         items = sorted(mds.items(), key=lambda kv: kv[0])
@@ -249,6 +352,7 @@ def build_cars():
         page(f"/cars/{slug(mk)}/", f"{nice(mk)} Recalls – All Models & Years", f"All {nice(mk)} safety recalls by model and year, with plain-language summaries.", body,
              crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (nice(mk), None)])
 
+    build_problems(cmpl, by_vehicle, models)
     grid = "".join(f'<a href="/cars/{slug(m)}/">{e(nice(m))}</a>' for m in sorted(models))
     latest = sorted(camps.values(), key=lambda c: c["date"] or datetime.date.min, reverse=True)
     body = f"""<h1>Car Recalls by Make, Model and Year</h1><p class="lead">Search {len(camps):,} official NHTSA vehicle recalls since 2010. Updated {NOW_TXT}.</p>
