@@ -109,7 +109,7 @@ footer{background:var(--navy);color:#9fb0c7;font-size:14px}footer .bar{display:b
 @media(max-width:700px){h1,.hero h1{font-size:25px}.finder{grid-template-columns:1fr}.tiles{grid-template-columns:1fr}.hero{padding:20px 16px}}"""
 
 
-def page(path, title, desc, body, crumbs=None, ld=None, noindex=False):
+def page(path, title, desc, body, crumbs=None, ld=None, noindex=False, lastmod=None):
     url = BASE + path
     head_ads = (f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client={e(ADSENSE)}" crossorigin="anonymous"></script>' if ADSENSE else "")
     crumb_html = ""
@@ -123,7 +123,7 @@ def page(path, title, desc, body, crumbs=None, ld=None, noindex=False):
 <title>{e(title)}</title><meta name="description" content="{e(desc[:300])}"><link rel="canonical" href="{e(url)}">
 {'<meta name="robots" content="noindex">' if (noindex or NOINDEX_ALL) else ''}<meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc[:300])}"><meta property="og:url" content="{e(url)}"><meta property="og:type" content="website">
 <style>{CSS}</style>{head_ads}{ld_html}</head><body>
-<header><div class="bar"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.3 5.1 13.6 12 15 6.9-1.4 12-7.7 12-15V7L16 2z" fill="#d32f2f"/><path d="M14.5 9h3v9h-3zm0 11h3v3h-3z" fill="#fff"/></svg>Today's <span>Recalls</span></a><nav><a href="/cars/">Car recalls</a><a href="/food/">Food recalls</a><a href="/products/">Product recalls</a><a href="/guides/">Guides</a></nav></div></header>
+<header><div class="bar"><a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.3 5.1 13.6 12 15 6.9-1.4 12-7.7 12-15V7L16 2z" fill="#d32f2f"/><path d="M14.5 9h3v9h-3zm0 11h3v3h-3z" fill="#fff"/></svg>Today's <span>Recalls</span></a><nav><a href="/this-week/">This week</a><a href="/cars/">Car recalls</a><a href="/food/">Food recalls</a><a href="/products/">Product recalls</a><a href="/guides/">Guides</a></nav></div></header>
 <main>{crumb_html}{body}</main>
 <footer><div class="bar"><p><b>{SITE}</b> organizes official U.S. recall notices from NHTSA, the FDA and the CPSC so they are easier to search. We are an independent site, not affiliated with any government agency or manufacturer. Always confirm with the official source linked on each page.</p>
 <p><a href="/guides/">Guides</a> · <a href="/guides/how-we-make-this-site/">Our data</a> · <a href="/about/">About</a> · <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a> · <a href="/contact/">Contact</a></p></div></footer></body></html>"""
@@ -133,10 +133,11 @@ def page(path, title, desc, body, crumbs=None, ld=None, noindex=False):
         doc = doc.replace('href="/', f'href="{PREFIX}/')
     f.write_text(doc, encoding="utf-8", newline="\n")
     if not noindex:
-        SITEMAP.append(path)
+        SITEMAP.append((path, lastmod))
 
 
 SITEMAP = []
+ALL = {}
 
 
 def faq_ld(qas):
@@ -389,7 +390,7 @@ def build_cars():
 <div class="note">Recall repairs are free at authorized dealers. To confirm whether <b>your</b> car is included, enter your 17-character VIN at the official <a href="https://www.nhtsa.gov/recalls" rel="nofollow noopener" target="_blank">NHTSA recall lookup</a>.</div>"""
         page(f"/recall/{slug(c['camp'])}/", title[:65] + (" | Today's Recalls" if len(title) < 46 else ""),
              f"{yr_txt} {name} recall {c['camp']}: {c['defect'][:200]}", body,
-             crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (f"Recall {c['camp']}", None)])
+             crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (f"Recall {c['camp']}", None)], lastmod=c["date"])
 
     # vehicle (make/model/year) pages
     for (mk, md, yr), cs in by_vehicle.items():
@@ -417,7 +418,7 @@ def build_cars():
         page(f"/cars/{slug(mk)}/{slug(md)}/{yr}/", f"{nm} Recalls ({n}) – Problems & Free Fixes",
              f"All {n} safety recalls for the {nm}: what is wrong, the risk, and how it is fixed for free.", body,
              crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (nice(mk), f"/cars/{slug(mk)}/"), (nice(md), f"/cars/{slug(mk)}/{slug(md)}/"), (yr, None)],
-             ld=faq_ld(qas), noindex=not (n >= 3 or ca))
+             ld=faq_ld(qas), noindex=not (n >= 3 or ca), lastmod=latest["date"])
 
     # model pages
     for mk, mds in models.items():
@@ -450,6 +451,8 @@ def build_cars():
 
     build_problems(cmpl, by_vehicle, models)
     build_best_worst(per_model, by_vehicle)
+    build_rankings(camps)
+    ALL["camps"] = camps
     for mk, mds in models.items():
         ent = FINDER_DATA.setdefault(slug(mk), {"n": nice(mk), "m": {}})
         for md, yrs in mds.items():
@@ -465,10 +468,84 @@ def build_cars():
     grid = "".join(f'<a href="/cars/{slug(m)}/">{e(nice(m))}</a>' for m in sorted(models))
     latest = sorted(camps.values(), key=lambda c: c["date"] or datetime.date.min, reverse=True)
     body = f"""<div class="hero"><h1>Car Recalls and Problems by Make, Model and Year</h1><p class="lead">Search {len(camps):,} official NHTSA recalls and owner complaints since 2010. Updated {NOW_TXT}.</p>{finder_html()}</div>
+<div class="note">Which brands had the most recalls this year? See the <a href="/cars/most-recalled/">most recalled cars of {TODAY.year}</a>.</div>
 <h2>Choose your make</h2><div class="grid">{grid}</div><div class="ad"></div><h2>Newest car recalls</h2>{''.join(recall_card(c) for c in latest[:15])}"""
     page("/cars/", "Car Recalls by Make, Model & Year | Today's Recalls", "Look up every car recall by make, model and year. Official NHTSA data in plain English, updated daily.", body,
          crumbs=[("Home", "/"), ("Car recalls", None)])
     return latest[:8], len(camps)
+
+
+# ---------------------------------------------------------------- rankings + this week (shareable data pages)
+RANK_FIRST_YEAR = 2015
+
+
+def units_of(c):
+    return int(c["units"]) if c["units"].isdigit() else 0
+
+
+def build_rankings(camps):
+    years = list(range(TODAY.year, RANK_FIRST_YEAR - 1, -1))
+    for y in years:
+        cs = [c for c in camps.values() if c["date"] and c["date"].year == y]
+        if not cs:
+            continue
+        brands, models = collections.Counter(), collections.Counter()
+        for c in cs:
+            mks = {m for m, _, _ in c["vehicles"]}
+            for m in mks:
+                brands[m] += 1
+            for m, md in {(m, md) for m, md, _ in c["vehicles"]}:
+                models[(m, md)] += 1
+        so_far = y == TODAY.year
+        label = f"{y} (so far)" if so_far else str(y)
+        tot_units = sum(units_of(c) for c in cs)
+        dnd = [c for c in cs if c["dnd"] or c["park"]]
+        big = sorted(cs, key=units_of, reverse=True)[:15]
+        brow = "".join(f'<tr><td>{i}</td><td><a href="/cars/{slug(m)}/">{e(nice(m))}</a></td><td>{n}</td></tr>'
+                       for i, (m, n) in enumerate(brands.most_common(25), 1))
+        mrow = "".join(f'<tr><td>{i}</td><td><a href="/cars/{slug(m)}/{slug(md)}/">{e(nice(m))} {e(nice(md))}</a></td><td>{n}</td></tr>'
+                       for i, ((m, md), n) in enumerate(models.most_common(25), 1))
+        grow = "".join(f'<tr><td><a href="/recall/{slug(c["camp"])}/">{e(c["camp"])}</a></td><td>{e(c["mfr"])}</td><td>{units_of(c):,}</td><td>{e(comp_nice(next(iter(sorted(c["comps"])), "")))}</td></tr>' for c in big)
+        top_b = brands.most_common(1)[0]
+        top_m = models.most_common(1)[0]
+        other = "".join(f'<a href="/cars/most-recalled/{"" if yy == TODAY.year else f"{yy}/"}">{yy}</a>' for yy in years if yy != y)
+        qas = [(f"Which car brand had the most recalls in {y}?", f"{nice(top_b[0])} had the most NHTSA safety recall campaigns in {label}, with {top_b[1]} recalls."),
+               (f"Which car model had the most recalls in {y}?", f"The {nice(top_m[0][0])} {nice(top_m[0][1])} was included in the most recall campaigns in {label}: {top_m[1]}."),
+               (f"How many car recalls were there in {y}?", f"NHTSA recorded {len(cs):,} vehicle recall campaigns for 2010-or-newer cars from major brands in {label}, covering about {tot_units:,} vehicles."),
+               ("Does a high number of recalls mean a car is unsafe?", "Not necessarily. Brands that sell many models and many vehicles usually have more recalls, and a recall means the problem is being fixed for free. Check the recalls for your exact model year.")]
+        body = f"""<h1>Most Recalled Cars of {e(label)}</h1><p class="lead">Car brands and models ranked by the number of official NHTSA safety recalls reported in {e(label)}. Based on {len(cs):,} recall campaigns{'. Updated ' + NOW_TXT if so_far else ''}.</p>
+<div class="stats"><div class="stat"><span class="meta">Recall campaigns</span><b>{len(cs):,}</b></div><div class="stat"><span class="meta">Vehicles affected</span><b>{tot_units:,}</b></div><div class="stat"><span class="meta">"Do not drive" / "park outside"</span><b>{len(dnd)}</b></div></div>
+<h2>Brands with the most recalls in {e(label)}</h2><div class="card" style="overflow-x:auto"><table style="border-collapse:collapse;width:100%"><tr><th align="left">#</th><th align="left">Brand</th><th align="left">Recalls</th></tr>{brow}</table></div>
+<div class="ad"></div><h2>Models in the most recalls in {e(label)}</h2><div class="card" style="overflow-x:auto"><table style="border-collapse:collapse;width:100%"><tr><th align="left">#</th><th align="left">Model (all model years)</th><th align="left">Recalls</th></tr>{mrow}</table></div>
+<h2>Biggest recalls of {e(label)} by vehicles affected</h2><div class="card" style="overflow-x:auto"><table style="border-collapse:collapse;width:100%"><tr><th align="left">Recall</th><th align="left">Manufacturer</th><th align="left">Vehicles</th><th align="left">Part</th></tr>{grow}</table></div>
+{'<h2>Most urgent recalls of ' + e(label) + '</h2>' + ''.join(recall_card(c) for c in sorted(dnd, key=lambda c: c["date"], reverse=True)[:10]) if dnd else ''}
+<div class="note"><b>How we count:</b> one recall campaign counts once for every brand and model it covers, by the date it was reported to NHTSA. Only 2010-and-newer vehicles from {len(CAR_MAKES)} major brands are included. A higher count does not by itself mean a car is less safe. <a href="/guides/how-we-make-this-site/">More about our data</a>.</div>
+{faq_html(qas)}<h2>Other years</h2><div class="grid">{other}</div>"""
+        path = "/cars/most-recalled/" if so_far else f"/cars/most-recalled/{y}/"
+        page(path, f"Most Recalled Cars of {label} – Brands & Models Ranked"[:70],
+             f"Which cars had the most recalls in {label}? {nice(top_b[0])} leads with {top_b[1]} recalls. Full ranking of brands, models and the biggest recalls from NHTSA data.", body,
+             crumbs=[("Home", "/"), ("Car recalls", "/cars/"), (f"Most recalled {y}", None)], ld=faq_ld(qas),
+             lastmod=max(c["date"] for c in cs))
+
+
+def build_this_week(camps, food, prods):
+    start = TODAY - datetime.timedelta(days=7)
+    # NHTSA publishes car recalls 1-3 weeks after the report date, so cars use a 21-day window
+    car_start = TODAY - datetime.timedelta(days=21)
+    cars = sorted((c for c in camps.values() if c["date"] and c["date"] >= car_start), key=lambda c: c["date"], reverse=True)
+    fd = [r for r in food if (d8(r.get("report_date")) or datetime.date.min) >= start]
+    pr = [r for r in prods if (d8((r.get("RecallDate") or "")[:10].replace("-", "")) or datetime.date.min) >= start]
+    car_html = "".join(recall_card(c) for c in cars[:40]) or ('<p class="meta">No new car recalls were published in the last 3 weeks. The most recent ones:</p>'
+        + "".join(recall_card(c) for c in sorted((c for c in camps.values() if c["date"]), key=lambda c: c["date"], reverse=True)[:5]))
+    food_html = "".join(f'<div class="card"><h3><a href="/food/{slug(r["recall_number"])}/">{e(r.get("recalling_firm",""))}: {e(re.split(r"[.;,]", sentence(r.get("product_description","")))[0][:90])}</a></h3><div class="meta">{fmt(d8(r.get("report_date")))} · {e(r.get("classification",""))}</div><p>{e(sentence(r.get("reason_for_recall",""))[:220])}</p></div>' for r in fd[:60]) or '<p class="meta">No new FDA food recalls in the last 7 days.</p>'
+    prod_html = "".join(f'<div class="card"><h3><a href="/products/{slug(r.get("RecallNumber") or str(r.get("RecallID")))}/">{e(r.get("Title",""))}</a></h3><div class="meta">{e((r.get("RecallDate") or "")[:10])}</div></div>' for r in pr[:60]) or '<p class="meta">No new CPSC product recalls in the last 7 days.</p>'
+    n = len(cars) + len(fd) + len(pr)
+    body = f"""<h1>Recalls This Week</h1><p class="lead">{len(fd)} food and {len(pr)} product recalls reported from {fmt(start)} to {fmt(TODAY)}, plus {len(cars)} new car recalls from the last three weeks. Updated {NOW_TXT}.</p>
+<h2>New car recalls since {fmt(car_start)} ({len(cars)})</h2>{car_html}<div class="ad"></div><h2>New food recalls ({len(fd)})</h2>{food_html}<h2>New product recalls ({len(pr)})</h2>{prod_html}
+<div class="note">Recall data comes from NHTSA, the FDA and the CPSC. Agencies publish some recalls a few days after they start, so this list keeps growing during the week.</div>"""
+    page("/this-week/", f"Recalls This Week ({TODAY.strftime('%b')} {TODAY.day}, {TODAY.year}) – Cars, Food & Products",
+         f"New recalls this week: {len(fd)} food and {len(pr)} product recalls, plus {len(cars)} new car recalls. Official FDA, CPSC and NHTSA data.", body,
+         crumbs=[("Home", "/"), ("This week", None)], lastmod=TODAY)
 
 
 # ---------------------------------------------------------------- food (FDA)
@@ -499,7 +576,7 @@ def build_food():
 <dt>Recall started</dt><dd>{fmt(d8(r.get('recall_initiation_date')))}</dd></dl></div><div class="ad"></div>
 <div class="note"><b>What to do:</b> check the product name and lot codes above. If they match, do not eat it. Throw it away or return it to the store for a refund (<a href="/guides/what-to-do-food-recall/">full guide</a>). Source: <a href="https://www.accessdata.fda.gov/scripts/ires/index.cfm" rel="nofollow noopener" target="_blank">FDA Enforcement Report</a>.</div>"""
         page(f"/food/{slug(rn)}/", f"{firm} {short} Recall ({cl})"[:70], f"{firm} recalled {short}: {sentence(r.get('reason_for_recall',''))[:200]}", body,
-             crumbs=[("Home", "/"), ("Food recalls", "/food/"), (rn, None)])
+             crumbs=[("Home", "/"), ("Food recalls", "/food/"), (rn, None)], lastmod=d8(r.get("report_date")))
     per = 60
     pages = [items[i:i + per] for i in range(0, len(items), per)]
     for i, chunk in enumerate(pages):
@@ -510,6 +587,7 @@ def build_food():
              "The latest FDA food recalls: what was recalled, why, lot codes and where it was sold. Updated daily.",
              f'<h1>Latest Food Recalls</h1><p class="lead">{len(items):,} FDA food recalls from the last two years, newest first. Updated {NOW_TXT}.</p>{cards}{pager}',
              crumbs=[("Home", "/"), ("Food recalls", None)], noindex=i > 0)
+    ALL["food"] = items
     return items[:8], len(items)
 
 
@@ -532,7 +610,7 @@ def build_products():
 <dt>Company contact</dt><dd>{e(r.get('ConsumerContact',''))}</dd></dl></div><div class="ad"></div>
 <div class="note">Official notice: <a href="{e(r.get('URL',''))}" rel="nofollow noopener" target="_blank">CPSC recall page</a>. <a href="/guides/what-to-do-product-recall/">What to do with a recalled product</a>.</div>"""
         page(f"/products/{slug(num)}/", (r.get("Title", "") or "Product recall")[:70], (r.get("Description", "") or "")[:250], body,
-             crumbs=[("Home", "/"), ("Product recalls", "/products/"), (num, None)])
+             crumbs=[("Home", "/"), ("Product recalls", "/products/"), (num, None)], lastmod=d8(d.replace("-", "")))
     per = 60
     pages = [recs[i:i + per] for i in range(0, len(recs), per)]
     for i, chunk in enumerate(pages):
@@ -543,6 +621,7 @@ def build_products():
              "The latest consumer product recalls from the CPSC: toys, furniture, appliances and more. Updated daily.",
              f'<h1>Latest Product Recalls</h1><p class="lead">{len(recs):,} CPSC consumer product recalls since 2022. Updated {NOW_TXT}.</p>{cards}{pager}',
              crumbs=[("Home", "/"), ("Product recalls", None)], noindex=i > 0)
+    ALL["prods"] = recs
     return recs[:8], len(recs)
 
 
@@ -573,7 +652,7 @@ def build_static(cars, food, prods):
     prod_html = "".join(f'<div class="card"><h3><a href="/products/{slug(r.get("RecallNumber") or str(r.get("RecallID")))}/">{e(r.get("Title",""))}</a></h3><div class="meta">{e((r.get("RecallDate") or "")[:10])}</div></div>' for r in prod_latest[:6])
     body = f"""<div class="hero"><h1>Is your car, food or product recalled?</h1><p class="lead">Every official U.S. recall in one place, in plain English. Pick your car to see its recalls and known problems.</p>{finder_html()}</div>
 <div class="tiles"><a href="/cars/">🚗 Car recalls<span>{ncar:,} recalls + owner complaints</span></a><a href="/food/">🥫 Food recalls<span>{nfood:,} FDA recalls</span></a><a href="/products/">🧸 Product recalls<span>{nprod:,} CPSC recalls</span></a></div>
-<p class="meta">Updated {NOW_TXT} from NHTSA, FDA and CPSC data.</p>
+<p class="meta">Updated {NOW_TXT} from NHTSA, FDA and CPSC data. See <a href="/this-week/">all recalls this week</a> or the <a href="/cars/most-recalled/">most recalled cars of {TODAY.year}</a>.</p>
 <h2>Helpful guides</h2><div class="grid">{''.join(f'<a href="/guides/{g["slug"]}/">{e(g["title"])}</a>' for g in GUIDES[:6])}</div>
 <div class="ad"></div><h2>Newest food recalls</h2>{food_html}<h2>Newest product recalls</h2>{prod_html}<h2>Newest car recalls</h2>{car_html}"""
     page("/", "Today's Recalls – Car, Food & Product Recalls Updated Daily", "Search official U.S. recalls for cars, food and consumer products, explained in plain English and updated every day.", body,
@@ -588,6 +667,11 @@ def build_static(cars, food, prods):
         page(p, f"{t} | {SITE}", t, b, crumbs=[("Home", "/"), (t, None)])
     # 404, robots, sitemaps, ads.txt placeholder
     (OUT / "404.html").write_text(f'<!doctype html><meta charset="utf-8"><title>Not found</title><p style="font-family:sans-serif">Page not found. <a href="{PREFIX}/">Go to {SITE}</a>.</p>', encoding="utf-8")
+    # IndexNow (Bing, Yandex, Seznam...): key file + fresh URLs, pinged by the workflow after deploy
+    (OUT / "fceba00a558ff14951cc94ed14fa4418.txt").write_text("fceba00a558ff14951cc94ed14fa4418", encoding="utf-8")
+    fresh = ["/", "/this-week/", "/cars/", "/food/", "/products/", "/cars/most-recalled/"] + [p for p, lm in SITEMAP if lm and lm >= TODAY - datetime.timedelta(days=3)]
+    fresh = list(dict.fromkeys(fresh))
+    (OUT / "indexnow-urls.txt").write_text("\n".join(BASE + p for p in fresh[:9000]) + "\n", encoding="utf-8")
     (OUT / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {BASE}/sitemap.xml\n", encoding="utf-8")
     (OUT / ".nojekyll").write_text("", encoding="utf-8")
     if ADSENSE:
@@ -600,7 +684,7 @@ def write_sitemaps():
     for i, ch in enumerate(chunks):
         name = f"sitemap-{i+1}.xml"
         (OUT / name).write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-                                "".join(f"<url><loc>{e(BASE + p)}</loc></url>\n" for p in ch) + "</urlset>\n", encoding="utf-8")
+                                "".join(f"<url><loc>{e(BASE + p)}</loc>{f'<lastmod>{lm.isoformat()}</lastmod>' if lm else ''}</url>\n" for p, lm in ch) + "</urlset>\n", encoding="utf-8")
         idx.append(name)
     (OUT / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
                                      "".join(f"<sitemap><loc>{BASE}/{n}</loc><lastmod>{TODAY.isoformat()}</lastmod></sitemap>\n" for n in idx) + "</sitemapindex>\n", encoding="utf-8")
@@ -618,6 +702,7 @@ if __name__ == "__main__":
     food = build_food()
     prods = build_products()
     build_guides()
+    build_this_week(ALL["camps"], ALL["food"], ALL["prods"])
     build_static(cars, food, prods)
     write_sitemaps()
     print("pages", len(SITEMAP))
